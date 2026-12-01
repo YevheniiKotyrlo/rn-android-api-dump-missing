@@ -1,0 +1,64 @@
+// Gradle init script for reproduce.sh. It registers two tasks on :packages:react-native:ReactAndroid over its release
+// classes, the outputs of compileReleaseKotlin and compileReleaseJavaWithJavac:
+//
+// - reproValidatorApiBuild: binary-compatibility-validator's own kotlinx.validation.KotlinApiBuildTask, loaded from the
+//   validator version the root build applies, which reads the root build's apiValidation settings itself;
+// - reproAbiToolsDump: org.jetbrains.kotlin:abi-tools at the version catalog's Kotlin version, printJvmDump under the
+//   root build's apiValidation settings: ignoredPackages as `<package>.**` and ignoredClasses as excluded classes,
+//   nonPublicMarkers as excluded annotations.
+//
+// Both write ReactAndroid.api below the folder the reproApiOutput system property names. The builds react-native's
+// build includes (its gradle plugin's) get nothing.
+if (gradle.parent != null) {
+  return
+}
+gradle.projectsEvaluated {
+  def reactAndroid = gradle.rootProject.findProject(':packages:react-native:ReactAndroid')
+  if (reactAndroid == null) {
+    throw new GradleException('the build has no :packages:react-native:ReactAndroid project')
+  }
+  def output = new File(System.getProperty('reproApiOutput'))
+  def apiValidation = gradle.rootProject.extensions.getByName('apiValidation')
+  def validatorPlugin = gradle.rootProject.plugins.getPlugin('org.jetbrains.kotlinx.binary-compatibility-validator')
+  def kotlinCompile = reactAndroid.tasks.named('compileReleaseKotlin')
+  def javaCompile = reactAndroid.tasks.named('compileReleaseJavaWithJavac')
+  def releaseClasses = reactAndroid.files(
+      kotlinCompile.flatMap { it.destinationDirectory },
+      javaCompile.flatMap { it.destinationDirectory })
+
+  def apiBuildTaskClass = validatorPlugin.class.classLoader.loadClass('kotlinx.validation.KotlinApiBuildTask')
+  reactAndroid.tasks.register('reproValidatorApiBuild', apiBuildTaskClass) { task ->
+    task.dependsOn(kotlinCompile, javaCompile)
+    task.inputClassesDirs = releaseClasses
+    task.inputDependencies = releaseClasses
+    task.outputApiDir = new File(output, 'validator')
+  }
+
+  def kotlinVersion = reactAndroid.extensions.getByType(VersionCatalogsExtension).named('libs')
+      .findVersion('kotlin').get().requiredVersion
+  def abiToolsClasspath = reactAndroid.configurations.detachedConfiguration(
+      reactAndroid.dependencies.create("org.jetbrains.kotlin:abi-tools:${kotlinVersion}"))
+  reactAndroid.tasks.register('reproAbiToolsDump') { task ->
+    task.dependsOn(kotlinCompile, javaCompile)
+    task.doLast {
+      def classFiles = releaseClasses.asFileTree.matching { include '**/*.class' }.files as List
+      def loader = new URLClassLoader(
+          abiToolsClasspath.files.collect { it.toURI().toURL() } as URL[], ClassLoader.getPlatformClassLoader())
+      def abiTools = loader.loadClass('org.jetbrains.kotlin.abi.tools.AbiTools').getField('Companion').get(null)
+          .getInstance(loader)
+      def filters = loader.loadClass('org.jetbrains.kotlin.abi.tools.AbiFilters')
+          .getConstructor(Set, Set, Set, Set)
+          .newInstance(
+              [] as Set,
+              (apiValidation.ignoredPackages.collect { "${it}.**".toString() } + apiValidation.ignoredClasses) as Set,
+              [] as Set,
+              apiValidation.nonPublicMarkers as Set)
+      def dump = new StringBuilder()
+      abiTools.printJvmDump(dump, classFiles, filters)
+      def apiFile = new File(new File(output, 'abi-tools'), 'ReactAndroid.api')
+      apiFile.parentFile.mkdirs()
+      apiFile.text = dump.toString()
+      println("abi-tools ${kotlinVersion}: ${classFiles.size()} class files dumped to ${apiFile}")
+    }
+  }
+}

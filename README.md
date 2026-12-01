@@ -1,79 +1,27 @@
-# rn-android-api-dump-missing
+# ReactAndroid's `apiDump` task is missing on react-native `main`
 
-![Build](https://github.com/YevheniiKotyrlo/rn-android-api-dump-missing/workflows/Pre%20Merge%20Checks/badge.svg)
+`packages/react-native/ReactAndroid/api/ReactAndroid.api` is the committed snapshot of ReactAndroid's public API. On
+`main`, `./gradlew :packages:react-native:ReactAndroid:apiDump` fails with "task 'apiDump' not found", so the snapshot
+cannot be regenerated with Gradle.
 
-This is your new React Native Reproducer project.
+`./reproduce.sh` clones react-native's `main` (depth 1) into `.repro/` and:
 
-# Reproducer TODO list
+1. prints the AGP, Kotlin and binary-compatibility-validator versions of `packages/react-native/gradle/libs.versions.toml`,
+   the root `build.gradle.kts` line that applies the validator, the `plugins` block of
+   `packages/react-native/ReactAndroid/build.gradle.kts` and its `binaryCompatibilityValidator.validationDisabled`;
+2. runs `yarn install` and `yarn build` in `packages/react-native-codegen`;
+3. lists the `apiBuild`, `apiCheck` and `apiDump` tasks `./gradlew tasks --all` names;
+4. runs `./gradlew :packages:react-native:ReactAndroid:apiDump`, then again with
+   `binaryCompatibilityValidator.validationDisabled=false`;
+5. through `api-dump.init.gradle`, runs over ReactAndroid's release classes the validator's own
+   `kotlinx.validation.KotlinApiBuildTask`, and `org.jetbrains.kotlin:abi-tools` at the catalog's Kotlin version under
+   the root build's `apiValidation` settings, and compares the abi-tools dump with the committed `ReactAndroid.api`.
 
-- [x] 1. Create a new reproducer project.
-- [ ] 2. Git clone your repository locally.
-- [ ] 3. Edit the project to reproduce the failure you're seeing.
-- [ ] 4. Push your changes, so that Github Actions can run the CI.
-- [ ] 5. Make sure the repository is public and share the link with the issue you reported.
+Every Gradle call passes `-Preact.internal.useHermesStable=true`, `-x :packages:react-native:ReactAndroid:buildCodegenCLI`
+(the codegen is built in step 2), `--no-daemon` and `-Pkotlin.compiler.execution.strategy=in-process`.
 
-# How to use this Reproducer
+It needs git, Node.js with Yarn 1, JDK 17, the Android SDK (`ANDROID_HOME`) and GNU `timeout` (`gtimeout` on macOS).
+It exits 1 while ReactAndroid has no `apiDump` task, 0 once `apiDump` runs and leaves the committed `ReactAndroid.api`
+unchanged, and 2 when a step fails before that check. `REPRO_REF=<branch or tag>` clones another ref than `main`.
 
-This project has been created with `npx @react-native-community/cli init` and is a vanilla React Native app.
-
-> [!IMPORTANT]  
-> Make sure you have completed the [React Native - Environment Setup](https://reactnative.dev/docs/set-up-your-environment) so that you have a working environment locally.
-
-## Step 1: Start the Metro Server
-
-First, you will need to start **Metro**, the JavaScript _bundler_ that ships _with_ React Native.
-
-To start Metro, run the following command from the _root_ of your React Native project:
-
-```bash
-# using npm
-npm start
-
-# OR using Yarn
-yarn start
-```
-
-## Step 2: Start your Application
-
-Let Metro Bundler run in its _own_ terminal. Open a _new_ terminal from the _root_ of your React Native project. Run the following command to start your _Android_ or _iOS_ app:
-
-### For Android
-
-```bash
-# using npm
-npm run android
-
-# OR using Yarn
-yarn android
-```
-
-### For iOS
-
-First, make sure you install dependencies with:
-
-```bash
-cd ios && bundle install && bundle exec pod install
-```
-
-Then you can run the iOS app with:
-
-```bash
-# using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
-```
-
-If everything is set up _correctly_, you should see your new app running in your _Android Emulator_ or _iOS Simulator_ shortly provided you have set up your emulator/simulator correctly.
-
-This is one way to run your app — you can also run it directly from within Android Studio and Xcode respectively.
-
-## Step 3: Modifying your App
-
-Now that you have successfully run the app, let's modify it.
-
-1. Open `App.tsx` in your text editor of choice and edit some lines.
-2. For **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Developer Menu** (<kbd>Ctrl</kbd> + <kbd>M</kbd> (on Window and Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (on macOS)) to see your changes!
-
-   For **iOS**: Hit <kbd>Cmd ⌘</kbd> + <kbd>R</kbd> in your iOS Simulator to reload the app and see your changes!
+The `ReproducerApp/` folder is the template's and is not used.
