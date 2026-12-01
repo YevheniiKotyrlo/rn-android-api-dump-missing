@@ -18,7 +18,12 @@ api_path=packages/react-native/ReactAndroid/api/ReactAndroid.api
 properties_path=packages/react-native/ReactAndroid/gradle.properties
 toml_path=packages/react-native/gradle/libs.versions.toml
 
+# Ends the run as inconclusive; given a step's log, prints its last 40 lines first.
 inconclusive() {
+  if (($# > 1)); then
+    echo "last 40 lines of $2:"
+    tail -n 40 "$2"
+  fi
   echo "SUMMARY: inconclusive: $1"
   exit 2
 }
@@ -55,9 +60,9 @@ bounded() {
 failed() {
   local step=$1 status=$2 seconds=$3 log=$4
   if ((status == 124 || status == 137)); then
-    inconclusive "$step did not finish within $seconds seconds; see $log"
+    inconclusive "$step did not finish within $seconds seconds" "$log"
   fi
-  inconclusive "$step exited $status; see $log"
+  inconclusive "$step exited $status" "$log"
 }
 
 host=$(uname -srm) || inconclusive "uname failed"
@@ -137,7 +142,7 @@ if ((status == 124 || status == 137)); then
 fi
 if ! grep -q "task 'apiDump' not found" "$work/apiDump.log"; then
   reason=$(went_wrong "$work/apiDump.log")
-  inconclusive "$project:apiDump failed: $reason"
+  inconclusive "$project:apiDump failed: $reason" "$work/apiDump.log"
 fi
 echo "./gradlew $project:apiDump:"
 went_wrong "$work/apiDump.log"
@@ -158,7 +163,7 @@ if ((status == 124 || status == 137)); then
 fi
 if ! grep -q "task 'apiDump' not found" "$work/apiDump-validation-on.log"; then
   reason=$(went_wrong "$work/apiDump-validation-on.log")
-  inconclusive "$project:apiDump (validationDisabled=false) failed: $reason"
+  inconclusive "$project:apiDump (validationDisabled=false) failed: $reason" "$work/apiDump-validation-on.log"
 fi
 echo "./gradlew $project:apiDump with binaryCompatibilityValidator.validationDisabled=false:"
 went_wrong "$work/apiDump-validation-on.log"
@@ -177,7 +182,7 @@ else
   fi
   if ! grep -q 'Incompatible version of Kotlin metadata' "$work/validator.log"; then
     reason=$(went_wrong "$work/validator.log")
-    inconclusive "reproValidatorApiBuild failed: $reason"
+    inconclusive "reproValidatorApiBuild failed: $reason" "$work/validator.log"
   fi
   supported_line=$(grep -m 1 -E 'Maximal supported Kotlin metadata version: ' "$work/validator.log") ||
     inconclusive "cannot read the supported metadata version in $work/validator.log"
