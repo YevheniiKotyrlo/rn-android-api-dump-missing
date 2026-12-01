@@ -5,7 +5,8 @@
 # abi-tools dump with the committed ReactAndroid.api.
 #
 # Needs: git, Node.js with Yarn 1, JDK 17, the Android SDK (ANDROID_HOME) and GNU timeout (gtimeout on macOS).
-# REPRO_REF=<branch or tag> clones another ref than main; REPRO_WORK=<folder> works there in place of .repro.
+# REPRO_REF=<branch or tag> clones another ref than main; REPRO_WORK=<folder> works there in place of work/. The work
+# folder's path holds no dot-folder: packages/react-native-codegen's build copies its sources untransformed below one.
 #
 # Exits 1 while :packages:react-native:ReactAndroid has no apiDump task, 0 once apiDump runs and leaves the committed
 # ReactAndroid.api unchanged, and 2 when a step fails before that check, apiDump fails, or apiDump exists only with
@@ -35,7 +36,7 @@ native_pwd() {
 }
 
 here=$(cd "$(dirname "$0")" && native_pwd) || inconclusive "cannot enter the reproducer's folder"
-work=${REPRO_WORK:-$here/.repro}
+work=${REPRO_WORK:-$here/work}
 rm -rf "$work" || inconclusive "cannot clear $work"
 mkdir -p "$work" || inconclusive "cannot make $work"
 work=$(cd "$work" && native_pwd) || inconclusive "cannot enter $work"

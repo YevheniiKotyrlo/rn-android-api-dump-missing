@@ -4,7 +4,7 @@
 `main`, `./gradlew :packages:react-native:ReactAndroid:apiDump` fails with "task 'apiDump' not found", so the snapshot
 cannot be regenerated with Gradle.
 
-`./reproduce.sh` clones react-native's `main` (depth 1) into `.repro/` and:
+`./reproduce.sh` clones react-native's `main` (depth 1) into `work/` and:
 
 1. prints the AGP, Kotlin and binary-compatibility-validator versions of `packages/react-native/gradle/libs.versions.toml`,
    the root `build.gradle.kts` line that applies the validator, the `plugins` block of
@@ -23,5 +23,7 @@ Every Gradle call passes `-Preact.internal.useHermesStable=true`, `-x :packages:
 It needs git, Node.js with Yarn 1, JDK 17, the Android SDK (`ANDROID_HOME`) and GNU `timeout` (`gtimeout` on macOS).
 It exits 1 while ReactAndroid has no `apiDump` task, 0 once `apiDump` runs and leaves the committed `ReactAndroid.api`
 unchanged, and 2 when a step fails before that check. `REPRO_REF=<branch or tag>` clones another ref than `main`.
+Run it from a folder whose path holds no dot-folder: below one, `packages/react-native-codegen`'s build copies its Flow
+sources into `lib/` untransformed, and ReactAndroid's codegen task fails on them.
 
 The `ReproducerApp/` folder is the template's and is not used.
